@@ -971,7 +971,7 @@ const VOICE_YAKU = {
 
     // 草：藤・菖蒲・萩の（無地の）短冊3枚を集める
     const hasKusa = [4, 5, 7].every(m => cards.some(c => c.month === m && c.type === "tanzaku"));
-    if(hasKusa) yaku.push({ name:"草", points:15 });
+    if(hasKusa) yaku.push({ name:"草", points:20 });
 
     // タネ・短冊・カスは、ちょうど基準枚数（5枚/5枚/10枚）だと点数が0点になり、
     // 実質的には「誰も成立していない」のと同じなので、0点になる場合は役として表示しない
@@ -1385,24 +1385,24 @@ const VOICE_YAKU = {
     const fourMonth = months.find(m => byMonth[m].length === 4);
     if(fourMonth !== undefined){
       const hasThree = months.some(m => m !== fourMonth && byMonth[m].length === 3);
-      if(hasThree) return { name:"四三", points:70, ids:hand.map(c => c.id) };
+      if(hasThree) return { name:"四三", points:100, ids:hand.map(c => c.id) };
       return { name:"手四", points:40, ids:byMonth[fourMonth].map(c => c.id) };
     }
     // ツーセット（3+3+1）：同じ月3枚×2組＋別の1枚。3枚の組6枚を公開する
     const threeMonths = months.filter(m => byMonth[m].length === 3);
     if(threeMonths.length === 2){
-      return { name:"ツーセット", points:30, ids:threeMonths.flatMap(m => byMonth[m].map(c => c.id)) };
+      return { name:"ツーセット", points:60, ids:threeMonths.flatMap(m => byMonth[m].map(c => c.id)) };
     }
     // くっつき：同じ月2枚×3組＋残り1枚（2+2+2+1）。3枚ある月を含む形は下のフルハウス（3+2+2）・上のツーセット（3+3+1）になる
     const pairMonths = months.filter(m => byMonth[m].length === 2);
     if(pairMonths.length === 3 && months.length === 4){
       const ids = [];
       pairMonths.forEach(m => { ids.push(byMonth[m][0].id, byMonth[m][1].id); });
-      return { name:"くっつき", points:30, ids };
+      return { name:"くっつき", points:20, ids };
     }
     // フルハウス（3+2+2）：同じ月3枚＋同じ月2枚×2組。7枚すべてを公開する
     if(threeMonths.length === 1 && pairMonths.length === 2){
-      return { name:"フルハウス", points:25, ids:hand.map(c => c.id) };
+      return { name:"フルハウス", points:50, ids:hand.map(c => c.id) };
     }
     return null;
   }
@@ -1781,7 +1781,7 @@ const VOICE_YAKU = {
     if(aotanCards.every(Boolean)) groups.push({ name:"青短", points:25, ids:aotanCards.map(c => c.id) });
 
     const kusaCards = [4, 5, 7].map(m => cards.find(c => c.month === m && c.type === "tanzaku"));
-    if(kusaCards.every(Boolean)) groups.push({ name:"草", points:15, ids:kusaCards.map(c => c.id) });
+    if(kusaCards.every(Boolean)) groups.push({ name:"草", points:20, ids:kusaCards.map(c => c.id) });
 
     // タネ・カスは、菊に杯（9月のタネ札）をタネ側・カス2枚分側のどちらに数えるかで有利な方を採用する
     // （checkYaku()のtaneKasuYaku()と同じ考え方。カード自体は書き換えず、集計時だけ選ぶ）
