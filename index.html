@@ -2333,8 +2333,8 @@ const VOICE_YAKU = {
   // 新しくできた役の掛け声を列に入れる。人は 親→胴二→引き の順、1人の中は役の並び順。
   // 1ゲームに1回（役の名前ごと）。総ざらえだけは回数ごとに毎回（「総ざらえ#2」のように回数で記録する）。
   // フケが確定したら「フケたのだ！」を1回だけ流し、順番待ちの声を消して、その局のほかの掛け声はもう流さない
-  // （記録は announcedYaku に "__フケ"、雨で流れた役は "__雨:月見" のように入れるので、「本番の結果に戻る」でも鳴り直さない）。
-  // 柳の光札のせいで月見・花見・呑み・松桐坊主が流れた時は「雨で流れたのだ！」（同時にいくつ流れても1回、同じ役で2回は鳴らさない）
+  // （記録は announcedYaku に "__フケ"・"__雨" を入れるので、「本番の結果に戻る」でも鳴り直さない）。
+  // 柳の光札のせいで月見・花見・呑み・松桐坊主が流れた時は「雨で流れたのだ！」（同時にいくつ流れても1回、同じ人には1局に1回だけ）
   function announceNewYaku(){
     const players = ["you", "cpuA", "cpuB"];
     if(players.some(p => announcedYaku[p].has("__フケ"))) return;
@@ -2362,12 +2362,11 @@ const VOICE_YAKU = {
         announcedYaku[player].add(y.name);
         playVoice(voiceKeyForYaku(y.name));
       });
-      rainBlockedYaku(captured[player]).forEach(name => {
-        const tag = "__雨:" + name;
-        if(announcedYaku[player].has(tag)) return;
-        announcedYaku[player].add(tag);
+      // 雨で流れたのは、同じ人には1局に1回だけ（月見が流れたあとに呑みが流れても、もう鳴らさない）
+      if(!announcedYaku[player].has("__雨") && rainBlockedYaku(captured[player]).length){
+        announcedYaku[player].add("__雨");
         if(!rained){ rained = true; playVoice("雨で流れた"); }
-      });
+      }
     });
   }
 
