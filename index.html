@@ -1776,12 +1776,15 @@ const VOICE_YAKU = {
     order.forEach(idx => { el.appendChild(cardEl(hand[idx], opts ? opts(hand[idx], idx) : {})); });
   }
 
-  // CPUの手札：手役で公開した札だけ表向きに見せ（月の若い順で先頭）、残りは裏向きのまま。
+  // CPUの手札：通常は手役で公開した札だけ表向きに見せ（月の若い順で先頭）、残りは裏向きのまま。
+  // リプレイ（検証）中だけは、手役の公開とは別に全部表向きで月順に並べる（revealedHandの仕組みは変えない）。
   // 場に出した札は手札から消えるため、再描画で自然に公開札も減っていく
   function renderCpuHand(elId, player){
     const el = document.getElementById(elId);
     el.innerHTML = "";
-    const shown = hands[player].filter(c => revealedHand[player].has(c.id)).sort((a, b) => a.month - b.month);
+    const shown = isReplaying
+      ? hands[player].slice().sort((a, b) => a.month - b.month)
+      : hands[player].filter(c => revealedHand[player].has(c.id)).sort((a, b) => a.month - b.month);
     shown.forEach(c => { el.appendChild(cardEl(c, { revealed:true })); });
     for(let i = 0; i < hands[player].length - shown.length; i++){
       const back = document.createElement("div");
