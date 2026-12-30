@@ -1114,6 +1114,10 @@ const VOICE_YAKU = {
       // checkYaku()の役に加え、手役・総ざらえ・場八〜場十二・配札時の4枚そろいの役（bonusYaku）も
       // 同じ扱いで精算する（フケ成立時は上のif側に入るため、これらもすべて無効になる）
       players.forEach(p => { yakuResults[p] = checkYaku(captured[p]).concat(bonusYakuList(p)); });
+      // ラッキーヒットの追加ボーナス（resolveLuckyHits()で判定済み）も同じ扱いで精算する
+      luckyHitBonus.forEach(b => {
+        yakuResults[b.player].push({ name:`${LUCKY_HIT_BONUS_NAME}（${b.month}月）`, points:10 });
+      });
       players.forEach(p => {
         // 自分の役：相手2人それぞれからその点数分をもらうため、表示・内部計算とも合計（×人数）で統一する
         yakuResults[p].forEach(y => {
@@ -1256,6 +1260,10 @@ const VOICE_YAKU = {
   let heldPairs = []; // このターン中に確定した「重ねて保留中」の組（手札マッチ・めくり札マッチ、最大2件）。0.5秒表示してからまとめて取札に送る
   let justPlacedCard = null; // 直前に（合う札が無い、またはあえて見送って）場に出した札
   let luckyHitLog = []; // ラッキーヒットの履歴（月ごとに後の記録が優先される）
+  // ラッキーヒットの追加ボーナス：resolveLuckyHits()で、札を移す前に判定して詰めておく
+  // （{ month, player }の配列。settleYaku()が精算時にこれを読む）
+  let luckyHitBonus = [];
+  const LUCKY_HIT_BONUS_NAME = "ラッキーヒット"; // 仮の名前。変える場合はここだけ直せばよい
   let lastOniActor = null; // 直近に鬼札を使った（合わせた／めくった）プレイヤー。鬼札が誰にも獲得されないまま終局した場合の残り札の受け取り先に使う
   let currentPlayer = "you";
   let handPlayedThisTurn = false; // この手番で手札を出したあと、次の手番が始まるまで true（自分の手札の選択・合わせる・捨てるを受け付けない）
@@ -1299,6 +1307,7 @@ const VOICE_YAKU = {
         heldPairs: cloneJSON(heldPairs),
         justPlacedCard: cloneJSON(justPlacedCard),
         luckyHitLog: cloneJSON(luckyHitLog),
+        luckyHitBonus: cloneJSON(luckyHitBonus),
         lastOniActor,
         currentPlayer,
         gameEnded,
@@ -1337,6 +1346,7 @@ const VOICE_YAKU = {
     heldPairs = cloneJSON(board.heldPairs);
     justPlacedCard = cloneJSON(board.justPlacedCard);
     luckyHitLog = cloneJSON(board.luckyHitLog);
+    luckyHitBonus = cloneJSON(board.luckyHitBonus);
     lastOniActor = board.lastOniActor;
     currentPlayer = board.currentPlayer;
     gameEnded = board.gameEnded;
@@ -1595,6 +1605,7 @@ const VOICE_YAKU = {
     heldPairs = [];
     justPlacedCard = null;
     luckyHitLog = [];
+    luckyHitBonus = [];
     lastOniActor = null;
     // 手番は常にその時の親から始まり、親→胴二→引きの順で回る
     currentPlayer = playerWithRole("親");
@@ -2543,7 +2554,13 @@ const VOICE_YAKU = {
     heldPairs.push(held);
     playSfx(isLucky ? "lucky" : "match");
     if(isLucky){
-      luckyHitLog.push({ month: target.isOni ? drawn.month : target.month, player });
+      const hitMonth = target.isOni ? drawn.month : target.month;
+      // ヒットの片方が鬼札で、かつ鬼札自身の月(11)とは別の月の代わりとして使われた場合は、
+      // その鬼札は取札の中ではmonth:11のままカウントされ続けるため、ラッキーヒットの追加ボーナス
+      // （4枚すべてを自分で取っていたか）の判定では「すでに取っていた別の組」が鬼札がらみで
+      // 不確かになる。そのため clean:false にして追加ボーナスの対象から外す（resolveLuckyHits参照）
+      const oniInvolved = target.isOni || drawn.isOni;
+      luckyHitLog.push({ month: hitMonth, player, clean: !oniInvolved || hitMonth === 11 });
       if(player === "you") setTurnIndicator("ラッキーヒット！ " + drawn.name + "が的中しました");
     } else if(player === "you"){
       setTurnIndicator(handMatched ? "手札・山札とも取れました！" : "山札の" + drawn.name + "で取りました");
@@ -2656,12 +2673,26 @@ const VOICE_YAKU = {
 
   // ラッキーヒットの精算：月ごとに一番最後（後から）ヒットさせたプレイヤーが、
   // その月の4枚をまとめて獲得する（＝ラッキーヒット返し）
+  // ラッキーヒットの追加ボーナス（新規）：月ごとに、返しで札を移す前の時点で、その月の4枚
+  // すべてを勝者（最後にヒットさせた人）が自分の取札として持っていたら成立（相手2人から各10点）。
+  // ヒットで取った組（2枚）とは別に、もう1組（2枚）もすでに自分で取っていたことになる。
+  // 判定はclean（鬼札が別の月の代わりとして絡んでいない）なヒットに限る。この条件を使う理由：
+  // 張り付き（3枚の束）や配札時の4枚そろいの束は、その月の4枚が最初から1つの束にまとまって
+  // いて個別にヒットできないため、ヒットが成立した月とは両立しない（実際に調べて確認済み）。
+  // 唯一あり得る食い違いは鬼札が「別の月の身代わり」としてヒットに使われた場合（鬼札自身は
+  // 常にmonth:11のまま数えられるため、4枚のうち1枚が鬼札にすり替わり、取札の枚数だけでは
+  // 本当に2枚組がそろっているか判断できない）。この場合だけclean:falseにして付けない側にする
   function resolveLuckyHits(){
     const winnerByMonth = {};
-    luckyHitLog.forEach(entry => { winnerByMonth[entry.month] = entry.player; });
+    const cleanByMonth = {};
+    luckyHitLog.forEach(entry => { winnerByMonth[entry.month] = entry.player; cleanByMonth[entry.month] = entry.clean; });
+    luckyHitBonus = [];
     Object.keys(winnerByMonth).forEach(monthStr => {
       const month = Number(monthStr);
       const winner = winnerByMonth[month];
+      if(cleanByMonth[month] && captured[winner].filter(c => c.month === month).length === 4){
+        luckyHitBonus.push({ month, player:winner });
+      }
       const monthCards = [];
       ["you", "cpuA", "cpuB"].forEach(p => {
         const found = captured[p].filter(c => c.month === month);
